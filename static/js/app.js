@@ -3625,6 +3625,23 @@ function setupGatheringAgent() {
   const stopBtn = document.getElementById('agentStopBtn');
   const viewFindingsBtn = document.getElementById('agentViewFindingsBtn');
 
+  const university = document.getElementById('agentUniversity');
+  const countries = document.getElementById('agentCountriesInput');
+  university.onchange = () => { countries.disabled = Boolean(university.value); };
+  async function loadTargets() {
+    try {
+      const response = await fetch('/api/universities');
+      if (!response.ok) throw Error();
+      const rows = await response.json();
+      const selected = university.value;
+      university.replaceChildren(new Option('Discover universities by country', ''));
+      for (const u of rows) university.add(new Option((u.university_name || u.domain) + ' · ' + u.domain, u.domain));
+      university.value = selected;
+      university.onchange();
+    } catch {
+      document.getElementById('agentFeedback').textContent = 'Could not load the university directory. Reopen to retry.';
+    }
+  }
   // Open Start Modal on Header Button Click
   headerBtn?.addEventListener('click', () => {
     // Pre-populate with profile data if available
@@ -3639,6 +3656,7 @@ function setupGatheringAgent() {
         countriesInput.value = countries;
       }
     }
+    loadTargets();
     startModal?.classList.remove('hidden');
   });
 
@@ -3696,7 +3714,8 @@ function setupGatheringAgent() {
         body: JSON.stringify({
           degree_levels: degrees,
           subject: subject,
-          preferred_countries: countries,
+          selected_domain: university.value,
+          preferred_countries: university.value ? [] : countries,
           max_universities: maxUniv
         })
       });
@@ -3874,6 +3893,7 @@ async function updateGatheringProgressUI(jobId) {
     }
     setText('agentCurrentStepText', data.error_message || data.current_step || data.status);
     setText('agentLiveUniversitySub', data.university_name || data.status);
+    setText('agentEmailCount', (data.public_email_count || 0) + ' public emails');
     setText('agentStatTokens', String(data.llm_total_tokens || 0));
     setText('agentElapsedTimer', 'Elapsed: ' + (data.elapsed_seconds || 0) + 's');
     const pct = data.status === 'completed' ? 100 : Number(data.progress_pct || 0);

@@ -41,6 +41,7 @@ class AgentRunConfig(BaseModel):
     """User input configuration for the Autonomous Gathering Agent."""
     degree_levels: List[str] = Field(default_factory=lambda: ["PhD"], description="Selected degree levels (BS, MS, MPhil, PhD)")
     subject: str = Field(..., min_length=2, description="Target field of study or research focus")
+    selected_domain: str = ""
     preferred_countries: Optional[List[str]] = Field(default_factory=list, description="Optional target countries")
     max_universities: int = Field(default=5, ge=1, le=25, description="Max institutions to discover and crawl")
     max_faculty_per_univ: int = Field(default=5, ge=1, le=15, description="Max ranked faculty members per university")
@@ -89,7 +90,20 @@ class GatheringAgentOrchestrator:
         discovered_unis = []
         coverage_report = {}
 
-        if provider.is_configured():
+        if run_config.selected_domain:
+            from backend.database import get_tracked_universities
+            domain = run_config.selected_domain.lower()
+            target = next((u for u in get_tracked_universities() if u["domain"].lower() == domain), None)
+            if not target:
+                raise ValueError("Selected university is no longer in the directory")
+            url = target.get("lead_url") or "https://" + domain
+            host = (urlparse(url).hostname or "").lower()
+            if host != domain and not host.endswith("." + domain):
+                url = "https://" + domain
+            discovered_unis = [dict(institution_name=target.get("university_name") or domain,
+                                    root_domain=domain, lead_url=url, country=target.get("country") or "Unknown")]
+            log_cb("Searching only " + domain + " for funding and faculty contacts.")
+        elif provider.is_configured():
             log_cb(f"🔍 Searching official university sources via {provider.display_name}...")
             update_job_status(job_id=job_id, status="running", current_step=f"Searching scholarships via {provider.display_name}", progress_pct=15)
 
@@ -108,7 +122,7 @@ class GatheringAgentOrchestrator:
                 log_cb(f"Search provider note: {disc_res.get('error')}. Using curated global academic institutions.", "warning")
 
         # Fallback to curated global university research seeds if search returned few results
-        if len(discovered_unis) < run_config.max_universities:
+        if not run_config.selected_domain and len(discovered_unis) < run_config.max_universities:
             from backend.discovery.global_directory import COUNTRY_NORMALIZATION_MAP
             curated_seeds = [
                 {"institution_name": "Carnegie Mellon University", "root_domain": "cs.cmu.edu", "lead_url": "https://cs.cmu.edu", "country": "United States"},
@@ -202,6 +216,10 @@ class GatheringAgentOrchestrator:
 
                     uni_pages += 1
                     page_url = page_info["url"]
+                    if run_config.selected_domain:
+                        host = (urlparse(page_url).hostname or "").lower()
+                        if host != domain and not host.endswith("." + domain):
+                            continue
                     page_title = page_info["title"]
                     page_type = page_info["page_type"]
                     text_content = page_info.get("text_content", "")

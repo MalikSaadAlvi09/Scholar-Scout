@@ -292,3 +292,36 @@ def test_csv_formula_injection_sanitization():
     assert sanitize_csv_cell("+cmd|' /C calc'!A0").startswith("'")
     assert sanitize_csv_cell("@eval(1)").startswith("'")
     assert sanitize_csv_cell("Normal Text") == "Normal Text"
+
+
+def test_selected_university_email_scope(client, monkeypatch):
+    import asyncio
+    from backend.database import create_or_update_university, get_professors
+    from backend.discovery.crawler import UniversityCrawler
+    from backend.discovery.engine import DiscoveryEngine
+    from backend.professors.matcher import heuristic_professor_extractor
+
+    url = "https://cs.example.edu/faculty"
+    create_or_update_university("example.edu", "Example University", lead_url=url)
+    monkeypatch.setattr(config, "llm_api_keys", [])
+    monkeypatch.setattr(config, "llm_api_key", "")
+    async def pages(self):
+        assert self.seed_url == url
+        for site in [url, "https://other.edu/faculty"]:
+            yield dict(url=site, title="Faculty", page_type="faculty_directories",
+                       text_content="Prof. Jane Smith, Professor of Computer Science. Contact: jane.smith@example.edu",
+                       emails=["jane.smith@example.edu"], status_code=200)
+    monkeypatch.setattr(UniversityCrawler, "crawl", pages)
+    data = dict(subject="Computer Science", selected_domain="example.edu")
+    result = client.post("/api/agent/start-gathering", json=data).json()
+    job = result["job_id"]
+    with patch.object(DiscoveryEngine, "discover_institutions") as search:
+        asyncio.run(GatheringAgentOrchestrator().execute_agent_pipeline(job, AgentRunConfig(**result["config"])))
+        search.assert_not_called()
+    rows = get_professors(job_id=job)
+    assert len(rows) == 1 and rows[0]["email_source_url"] == url
+    assert rows[0]["email"] == "jane.smith@example.edu"
+    assert client.get(f"/api/agent/status/{job}").json()["public_email_count"] == 1
+    assert b"jane.smith@example.edu" in client.get(f"/api/agent/export/{job}/csv").content
+    other = heuristic_professor_extractor(url, "Prof. Jane Smith, Professor of Computer Science. Contact: office@example.edu", ["office@example.edu"], {})
+    assert other[0]["email"] == "Not found"

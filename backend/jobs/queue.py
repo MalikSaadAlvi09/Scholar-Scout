@@ -73,6 +73,7 @@ class ResearchJobWorker:
                             except Exception:
                                 cfg_data = {}
                         run_cfg = AgentRunConfig(
+                            selected_domain=cfg_data.get("selected_domain", ""),
                             degree_levels=cfg_data.get("degree_levels", ["PhD"]),
                             subject=cfg_data.get("subject", "Computer Science"),
                             preferred_countries=cfg_data.get("preferred_countries", []),

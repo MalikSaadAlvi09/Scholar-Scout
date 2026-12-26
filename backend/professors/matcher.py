@@ -351,20 +351,15 @@ def heuristic_professor_extractor(
                 email_src_url = ""
                 name_parts = clean_name.lower().split()
                 last_name = name_parts[-1]
-                first_initial = name_parts[0][0] if name_parts[0] else ""
-
+                candidates = []
                 for em in emails_found:
-                    em_lower = em.lower()
-                    if last_name in em_lower or (first_initial and f"{first_initial}{last_name}" in em_lower):
-                        associated_email = em
-                        email_src_url = page_url
-                        break
-
-                if associated_email == "Not found" and len(emails_found) == 1 and len(blocks) < 5:
-                    associated_email = emails_found[0]
+                    local = em.lower().partition("@")[0]
+                    if len(last_name) >= 3 and last_name in local:
+                        candidates.append(em)
+                if len(candidates) == 1:
+                    associated_email = candidates[0]
                     email_src_url = page_url
 
-                # Extract block-level recruitment and contact instructions if present
                 rec_status, contact_inst, rec_ev = extract_contact_instructions_and_recruitment(block)
                 if rec_status == "Unstated":
                     rec_status = global_recruitment_status

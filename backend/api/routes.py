@@ -1608,6 +1608,11 @@ async def start_gathering_agent_endpoint(req: AgentRunConfig, background_tasks: 
     """
     conn = get_db_connection()
     cursor = conn.cursor()
+    if req.selected_domain:
+        if not any(u["domain"].lower() == req.selected_domain.lower() for u in get_tracked_universities()):
+            conn.close()
+            raise HTTPException(422, "Select a university from the directory.")
+        req.max_universities = 1
     degrees_str = ", ".join(req.degree_levels)
     uni_display = f"Scholarship Agent: {req.subject} ({degrees_str})"
 
@@ -1673,6 +1678,7 @@ async def get_agent_status_endpoint(job_id: int):
         "current_step": job.get("current_step", "Processing..."),
         "progress_pct": job.get("progress_pct", 0),
         "university_name": job.get("university_name") or "Autonomous Scholarship Agent",
+        "public_email_count": len({p["email"].lower() for p in professors if "@" in (p.get("email") or "") and p.get("email_source_url")}),
         "universities_count": unis_count,
         "scholarships_count": len(scholarships),
         "professors_count": len(professors),
