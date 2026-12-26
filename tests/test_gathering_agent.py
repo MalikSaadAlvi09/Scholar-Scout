@@ -27,6 +27,13 @@ from backend.export.data_exporter import (
 from backend.agents.gathering_agent import GatheringAgentOrchestrator, AgentRunConfig
 
 
+@pytest.fixture(autouse=True)
+def isolated_gathering_db(tmp_path, monkeypatch):
+    from backend.database import init_db
+    monkeypatch.setattr(config, "database_path", str(tmp_path / "gathering.db"))
+    init_db()
+
+
 @pytest.fixture
 def client():
     return TestClient(app)
