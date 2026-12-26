@@ -11,6 +11,7 @@ Autonomous pipeline orchestrator for:
 import asyncio
 import time
 from typing import Dict, Any, List, Optional
+import re
 from urllib.parse import urlparse
 from pydantic import BaseModel, Field
 
@@ -90,7 +91,7 @@ class GatheringAgentOrchestrator:
 
         if provider.is_configured():
             log_cb(f"🔍 Searching official university sources via {provider.display_name}...")
-            update_job_status(job_id=job_id, current_step=f"Searching scholarships via {provider.display_name}", progress_pct=15)
+            update_job_status(job_id=job_id, status="running", current_step=f"Searching scholarships via {provider.display_name}", progress_pct=15)
 
             engine = DiscoveryEngine(
                 search_provider=provider,
@@ -121,8 +122,8 @@ class GatheringAgentOrchestrator:
             ]
             # Filter seeds by preferred countries if specified
             if run_config.preferred_countries:
-                norm_prefs = {COUNTRY_NORMALIZATION_MAP.get(c.lower().strip(), c.lower().strip()) for c in run_config.preferred_countries}
-                curated_seeds = [s for s in curated_seeds if s["country"].lower() in norm_prefs or any(p in s["country"].lower() for p in norm_prefs)] or curated_seeds
+                norm_prefs = {COUNTRY_NORMALIZATION_MAP.get(c.lower().strip(), c.lower().strip()).lower() for c in run_config.preferred_countries}
+                curated_seeds = [s for s in curated_seeds if s["country"].lower() in norm_prefs or any(p in s["country"].lower() for p in norm_prefs)]
 
             existing_domains = {u.get("root_domain") for u in discovered_unis}
             for seed in curated_seeds:
@@ -132,11 +133,12 @@ class GatheringAgentOrchestrator:
 
         update_job_status(
             job_id=job_id,
-            current_step=f"Discovered {len(discovered_unis)} universities. Starting official crawling...",
+            status="running", current_step=f"Discovered {len(discovered_unis)} universities. Starting official crawling...",
             progress_pct=25,
             discovered_institutions=discovered_unis
         )
 
+        pages_seen = (get_job(job_id) or {}).get("pages_crawled") or 0
         all_scholarships: List[Dict[str, Any]] = []
         all_professors: List[Dict[str, Any]] = []
         researched_institutions: List[Dict[str, Any]] = []
@@ -174,7 +176,7 @@ class GatheringAgentOrchestrator:
             log_cb(f"[{idx+1}/{len(discovered_unis)}] Crawling official portal: {uni_name} ({lead_url})")
             update_job_status(
                 job_id=job_id,
-                current_step=f"Analyzing {uni_name} for scholarships & {run_config.subject} faculty",
+                status="running", current_step=f"Analyzing {uni_name} for scholarships & {run_config.subject} faculty",
                 university_name=uni_name,
                 progress_pct=25 + int(((idx) / max(len(discovered_unis), 1)) * 60)
             )
@@ -223,15 +225,22 @@ class GatheringAgentOrchestrator:
                         external_domain_type=page_info.get("external_domain_type", "official_university")
                     )
 
+                    pages_seen += 1
+                    if not 200 <= (page_info.get("status_code", 200) or 0) < 300:
+                        continue
                     if text_content:
                         # Extract scholarships / funding
                         if page_type in ("scholarships_funding", "funded_positions", "admissions_eligibility", "general") or any(k in page_url.lower() for k in ["funding", "scholarship", "financial", "aid", "fellowship", "assistantship", "bursary", "cost"]):
                             found_f = await extract_funding_opportunities(page_url, text_content, agent_profile, job_id=job_id)
+                            # Ignore navigation mentions and news of grants already awarded to a lab.
+                            found_f = [item for item in found_f
+                                       if re.search(r"scholarship|fellowship|assistantship|stipend|tuition|financial aid|bursary|funding|grant|award",
+                                                    item.get("title") or "", re.I)
+                                       and not re.search(r"awarded .*grant|receives? .*grant", item.get("title") or "", re.I)]
                             if found_f:
                                 for f in found_f:
                                     f["university"] = uni_name
                                     f["country"] = uni_country
-                                    f["degree_level"] = ", ".join(run_config.degree_levels)
                                 inserted_f = insert_scholarships(job_id, found_f, profile_version=1)
                                 all_scholarships.extend(found_f)
                                 uni_scholarships += inserted_f
@@ -286,6 +295,7 @@ class GatheringAgentOrchestrator:
                 status="running",
                 current_step=f"Researched {idx+1}/{len(discovered_unis)} universities · {len(all_scholarships)} scholarships · {len(all_professors)} faculty",
                 progress_pct=prog,
+                pages_crawled=pages_seen,
                 scholarships_count=len(all_scholarships),
                 professors_count=len(all_professors),
                 llm_requests_count=usage["requests"],
@@ -296,6 +306,10 @@ class GatheringAgentOrchestrator:
             )
 
         # Step 4: Finalize and Complete Run
+        if get_job(job_id)["status"] in ("cancelled", "paused"):
+            return
+        all_scholarships = get_scholarships(job_id=job_id)
+        all_professors = get_professors(job_id=job_id)
         final_elapsed = round(time.time() - start_time, 2)
         final_usage = job_budget_tracker.get_job_usage(job_id)
 
@@ -304,6 +318,7 @@ class GatheringAgentOrchestrator:
             status="completed",
             current_step=f"Gathering Complete! Collected {len(all_scholarships)} scholarships and {len(all_professors)} ranked professors.",
             progress_pct=100,
+            pages_crawled=pages_seen,
             stop_reason="Completed end-to-end data gathering run",
             scholarships_count=len(all_scholarships),
             professors_count=len(all_professors),

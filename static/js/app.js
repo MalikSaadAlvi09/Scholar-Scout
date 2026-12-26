@@ -3405,6 +3405,14 @@ async function loadSettings() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const s = await res.json();
     State.settings = s;
+    const savedAiKeys = document.getElementById('setting_api_keys');
+    if (savedAiKeys) savedAiKeys.placeholder = s.has_api_key
+      ? 'Using keys saved in .env. Leave blank to keep them; enter keys only to replace them.'
+      : 'Enter your API keys here or save them in .env and restart the server.';
+    const savedSearchKey = document.getElementById('setting_search_api_key');
+    if (savedSearchKey) savedSearchKey.placeholder = s.has_search_api_key
+      ? 'Using search key saved in .env. Leave blank to keep it.'
+      : 'Enter a search API key here or save it in .env and restart the server.';
 
     setInputValue('setting_api_base_url', s.api_base_url || '');
     setInputValue('setting_llm_timeout', s.llm_timeout || 45);
@@ -3419,7 +3427,7 @@ async function loadSettings() {
     setInputValue('setting_crawl_max_pages', s.crawl_max_pages || 15);
 
     // Multi-key and Model Population
-    const keyCount = s.api_keys_count || (s.is_llm_configured ? 1 : 0);
+    const keyCount = s.api_key_count || (s.is_configured ? 1 : 0);
     setText('settingsKeyPoolCountBadge', `${keyCount} Active Key${keyCount === 1 ? '' : 's'}`);
     setText('settingsKeysCounterText', `${keyCount} key${keyCount === 1 ? '' : 's'} configured in pool`);
 
@@ -3443,8 +3451,8 @@ async function loadSettings() {
     // AI Status Badge
     const aiBadge = document.getElementById('settingsAiStatusBadge');
     if (aiBadge) {
-      aiBadge.innerText = s.is_llm_configured ? `NVIDIA Active (${keyCount} key${keyCount === 1 ? '' : 's'})` : 'Unconfigured';
-      aiBadge.className = s.is_llm_configured ? 'badge badge-teal' : 'badge badge-warning';
+      aiBadge.innerText = s.is_configured ? `NVIDIA Active (${keyCount} key${keyCount === 1 ? '' : 's'})` : 'Unconfigured';
+      aiBadge.className = s.is_configured ? 'badge badge-teal' : 'badge badge-warning';
     }
 
     // Search Status Badge
@@ -3607,7 +3615,7 @@ function setupGatheringAgent() {
   const headerBtn = document.getElementById('headerStartAgentBtn');
   const startModal = document.getElementById('agentStartModalBackdrop');
   const closeStartBtn = document.getElementById('closeAgentStartModalBtn');
-  const cancelStartBtn = document.getElementById('cancelAgentStartBtn');
+  const cancelStartBtn = document.getElementById('cancelAgentStartModalBtn');
   const quickForm = document.getElementById('agentStartQuickForm');
   
   const progressModal = document.getElementById('agentProgressModalBackdrop');
@@ -3621,13 +3629,13 @@ function setupGatheringAgent() {
   headerBtn?.addEventListener('click', () => {
     // Pre-populate with profile data if available
     if (State.profile) {
-      const subjectInput = document.getElementById('agentSubject');
-      if (subjectInput && !subjectInput.value && State.profile.primary_field) {
-        subjectInput.value = State.profile.primary_field;
+      const subjectInput = document.getElementById('agentSubjectInput');
+      if (subjectInput && !subjectInput.value && (State.profile.target_field || State.profile.broad_subject || State.profile.primary_field)) {
+        subjectInput.value = (State.profile.target_field || State.profile.broad_subject || State.profile.primary_field);
       }
-      const countriesInput = document.getElementById('agentCountries');
-      if (countriesInput && !countriesInput.value && State.profile.target_countries) {
-        const countries = Array.isArray(State.profile.target_countries) ? State.profile.target_countries.join(', ') : State.profile.target_countries;
+      const countriesInput = document.getElementById('agentCountriesInput');
+      if (countriesInput && !countriesInput.value && (State.profile.preferred_countries || State.profile.target_countries)) {
+        const countries = Array.isArray((State.profile.preferred_countries || State.profile.target_countries)) ? (State.profile.preferred_countries || State.profile.target_countries).join(', ') : (State.profile.preferred_countries || State.profile.target_countries);
         countriesInput.value = countries;
       }
     }
@@ -3637,6 +3645,7 @@ function setupGatheringAgent() {
   closeStartBtn?.addEventListener('click', () => startModal?.classList.add('hidden'));
   cancelStartBtn?.addEventListener('click', () => startModal?.classList.add('hidden'));
 
+  document.getElementById('dismissAgentProgressBtn')?.addEventListener('click', () => progressModal?.classList.add('hidden'));
   // Close progress modal
   closeProgressBtn?.addEventListener('click', () => {
     progressModal?.classList.add('hidden');
@@ -3649,38 +3658,45 @@ function setupGatheringAgent() {
   });
 
   // Launch Agent Form Submit
-  quickForm?.addEventListener('submit', async (e) => {
+  const launchBtn = document.getElementById('launchAgentBtn');
+  async function launchGathering(e) {
     e.preventDefault();
-    const degreeCheckboxes = document.querySelectorAll('input[name="agentDegrees"]:checked');
+    const feedback = document.getElementById('agentFeedback');
+    feedback.textContent = '';
+    const degreeCheckboxes = document.querySelectorAll('input[name="agent_degree"]:checked');
     const degrees = Array.from(degreeCheckboxes).map(cb => cb.value);
     
     if (degrees.length === 0) {
-      showToast('Please select at least one degree level (e.g. MS, PhD).', 'warning');
+      feedback.textContent = 'Select at least one degree.';
       return;
     }
 
-    const subject = getInputValue('agentSubject').trim();
-    if (!subject) {
-      showToast('Please enter your subject or field of study.', 'warning');
+    const subject = getInputValue('agentSubjectInput').trim();
+    if (subject.length < 2) {
+      feedback.textContent = 'Enter a subject with at least two characters.';
       return;
     }
 
-    const countriesRaw = getInputValue('agentCountries').trim();
+    const countriesRaw = getInputValue('agentCountriesInput').trim();
     const countries = countriesRaw ? countriesRaw.split(',').map(c => c.trim()).filter(Boolean) : [];
     const maxUniv = parseInt(getInputValue('agentMaxUniversities') || '8', 10);
 
-    const launchBtn = document.getElementById('launchAgentBtn');
+    if (launchBtn.disabled) return;
+    const label = launchBtn.innerHTML;
+    launchBtn.textContent = 'Starting…';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
     if (launchBtn) launchBtn.disabled = true;
 
     try {
       showToast('Launching Scholarship Outreach Agent pipeline...', 'info', 2500);
       const res = await fetch('/api/agent/start-gathering', {
-        method: 'POST',
+        method: 'POST', signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           degree_levels: degrees,
           subject: subject,
-          target_countries: countries,
+          preferred_countries: countries,
           max_universities: maxUniv
         })
       });
@@ -3704,11 +3720,16 @@ function setupGatheringAgent() {
       startGatheringJobPolling(data.job_id);
 
     } catch (err) {
-      showToast(`Failed to launch agent: ${err.message}`, 'error');
+      feedback.textContent = 'Start could not be confirmed. Check Research Jobs before retrying. ' + err.message;
+      feedback.scrollIntoView({block:'nearest'});
     } finally {
-      if (launchBtn) launchBtn.disabled = false;
+      clearTimeout(timer);
+      launchBtn.innerHTML = label;
+      launchBtn.disabled = false;
     }
-  });
+  }
+  launchBtn.addEventListener('click', launchGathering);
+  quickForm?.addEventListener('submit', launchGathering);
 
   // Pause Button
   pauseBtn?.addEventListener('click', async () => {
@@ -3783,16 +3804,16 @@ function openGatheringProgressModal(jobId, subject, degrees) {
   setText('agentProgressSubjectBadge', `📚 Field: ${subject}`);
   setText('agentProgressDegreeBadge', `🎓 Degrees: ${Array.isArray(degrees) ? degrees.join(', ') : degrees}`);
   setText('agentProgressStatusText', 'Initializing autonomous gathering pipeline...');
-  setText('agentActiveStepText', 'Searching Universities Worldwide...');
-  setText('agentActiveUnivText', 'Preparing search queries...');
-  setText('agentCountUnivs', '0');
-  setText('agentCountSchols', '0');
-  setText('agentCountProfs', '0');
+  setText('agentCurrentStepText', 'Searching Universities Worldwide...');
+  setText('agentLiveUniversitySub', 'Preparing search queries...');
+  setText('agentStatUniversities', '0');
+  setText('agentStatScholarships', '0');
+  setText('agentStatProfessors', '0');
 
   const progressBar = document.getElementById('agentProgressBar');
   if (progressBar) progressBar.style.width = '5%';
 
-  const terminal = document.getElementById('agentLiveTerminal');
+  const terminal = document.getElementById('agentTerminalLogs');
   if (terminal) {
     terminal.innerHTML = `
       <div class="terminal-line"><span class="term-time">[${new Date().toLocaleTimeString()}]</span> <span class="term-phase">[INIT]</span> Initializing ScholarScout Outreach Agent pipeline for ${escapeHtml(subject)} (${Array.isArray(degrees) ? escapeHtml(degrees.join(', ')) : escapeHtml(degrees)})...</div>
@@ -3801,7 +3822,7 @@ function openGatheringProgressModal(jobId, subject, degrees) {
   }
 
   // Reset export actions
-  const exportActions = document.getElementById('agentExportActions');
+  const exportActions = document.getElementById('agentCompletionBox');
   if (exportActions) exportActions.classList.add('hidden');
 
   const pauseBtn = document.getElementById('agentPauseBtn');
@@ -3837,38 +3858,30 @@ function stopGatheringJobPolling() {
 async function updateGatheringProgressUI(jobId) {
   try {
     const res = await fetch(`/api/agent/status/${jobId}`);
-    if (!res.ok) return;
+    if (!res.ok) throw new Error("Status unavailable");
     const data = await res.json();
 
     setText('agentProgressStatusText', data.message || `Job status: ${data.status}`);
     
     // Counters
-    setText('agentCountUnivs', String(data.total_universities_found || 0));
-    setText('agentCountSchols', String(data.total_scholarships_found || 0));
-    setText('agentCountProfs', String(data.total_professors_found || 0));
+    setText('agentStatUniversities', String(data.universities_count || 0));
+    setText('agentStatScholarships', String(data.scholarships_count || 0));
+    setText('agentStatProfessors', String(data.professors_count || 0));
 
     // Current university & step
     if (data.current_university) {
-      setText('agentActiveUnivText', data.current_university);
+      setText('agentLiveUniversitySub', data.current_university);
     }
-    if (data.current_phase) {
-      setText('agentActiveStepText', data.current_phase);
-    }
-
-    // Progress bar calculation
-    const progressBar = document.getElementById('agentProgressBar');
-    if (progressBar) {
-      let percent = 10;
-      if (data.status === 'completed') percent = 100;
-      else if (data.status === 'failed' || data.status === 'cancelled') percent = 100;
-      else if (data.current_step && data.total_steps) {
-        percent = Math.min(95, Math.max(10, Math.round((data.current_step / data.total_steps) * 100)));
-      }
-      progressBar.style.width = `${percent}%`;
-    }
+    setText('agentCurrentStepText', data.error_message || data.current_step || data.status);
+    setText('agentLiveUniversitySub', data.university_name || data.status);
+    setText('agentStatTokens', String(data.llm_total_tokens || 0));
+    setText('agentElapsedTimer', 'Elapsed: ' + (data.elapsed_seconds || 0) + 's');
+    const pct = data.status === 'completed' ? 100 : Number(data.progress_pct || 0);
+    setText('agentProgressPercentBadge', pct + '% Complete');
+    document.getElementById('agentProgressBar').style.width = pct + '%';
 
     // Live terminal log updates
-    const terminal = document.getElementById('agentLiveTerminal');
+    const terminal = document.getElementById('agentTerminalLogs');
     if (terminal && Array.isArray(data.logs) && data.logs.length > 0) {
       const logsHtml = data.logs.map(log => {
         const timeStr = log.timestamp ? new Date(log.timestamp).toLocaleTimeString() : new Date().toLocaleTimeString();
@@ -3882,8 +3895,8 @@ async function updateGatheringProgressUI(jobId) {
     // Check completion or failure
     if (data.status === 'completed') {
       stopGatheringJobPolling();
-      const exportActions = document.getElementById('agentExportActions');
-      if (exportActions) exportActions.classList.remove('hidden');
+      const exportActions = document.getElementById('agentCompletionBox');
+      if (exportActions) exportActions.classList.add('hidden');
       
       const pauseBtn = document.getElementById('agentPauseBtn');
       const resumeBtn = document.getElementById('agentResumeBtn');
@@ -3892,12 +3905,14 @@ async function updateGatheringProgressUI(jobId) {
       if (resumeBtn) resumeBtn.classList.add('hidden');
       if (stopBtn) stopBtn.classList.add('hidden');
 
-      showToast('🎉 Autonomous gathering completed! Excel & CSV ready for download.', 'success', 5000);
+      const hasResults = data.scholarships_count > 0 || data.professors_count > 0;
+      exportActions?.classList.toggle('hidden', !hasResults);
+      showToast(hasResults ? 'Gathering complete. Downloads are ready.' : 'No matches found. Try a broader subject or country selection.', hasResults ? 'success' : 'warning', 5000);
       await refreshAllData();
     } else if (data.status === 'failed' || data.status === 'cancelled') {
       stopGatheringJobPolling();
-      const exportActions = document.getElementById('agentExportActions');
-      if (exportActions) exportActions.classList.remove('hidden');
+      const exportActions = document.getElementById('agentCompletionBox');
+      if (exportActions) exportActions.classList.add('hidden');
       showToast(`Agent pipeline ${data.status}: ${data.error_message || ''}`, 'warning');
     } else if (data.status === 'paused') {
       const pauseBtn = document.getElementById('agentPauseBtn');
@@ -3906,7 +3921,7 @@ async function updateGatheringProgressUI(jobId) {
       if (resumeBtn) resumeBtn.classList.remove('hidden');
     }
   } catch (err) {
-    console.error('Error polling agent status:', err);
+    setText('agentCurrentStepText', 'Cannot reach the server. Retrying…');
   }
 }
 
@@ -4211,8 +4226,8 @@ async function viewJobCoverageModal(jobId) {
         <div class="stat-pills-row flex-row-between text-xs font-semibold">
           <span class="badge badge-teal">Status: ${capitalize(data.job_status || 'completed')}</span>
           <span class="badge badge-navy">Institutions Visited: ${data.institutions_visited_count || 0}</span>
-          <span class="badge badge-primary">Awards Found: ${data.total_scholarships_found || 0}</span>
-          <span class="badge badge-purple">Faculty Discovered: ${data.total_professors_found || 0}</span>
+          <span class="badge badge-primary">Awards Found: ${data.scholarships_count || 0}</span>
+          <span class="badge badge-purple">Faculty Discovered: ${data.professors_count || 0}</span>
         </div>
       `;
     }

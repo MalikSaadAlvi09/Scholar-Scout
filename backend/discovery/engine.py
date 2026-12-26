@@ -79,6 +79,15 @@ def guess_country_from_domain(domain: str) -> str:
 
 def clean_institution_name(raw_title: str, domain: str) -> str:
     """Extracts a clean, human-readable institution name from search result title and domain."""
+    known_domains = {
+        "washu.edu": "Washington University in St. Louis",
+        "wustl.edu": "Washington University in St. Louis",
+        "tcu.edu": "Texas Christian University",
+        "uic.edu": "University of Illinois Chicago",
+    }
+    for suffix, name in known_domains.items():
+        if domain == suffix or domain.endswith("." + suffix):
+            return name
     # Strip common suffixes like '| Computer Science', '- Department', etc.
     cleaned = raw_title
     for sep in [" | ", " - ", " – ", " — ", ": "]:
@@ -95,8 +104,9 @@ def clean_institution_name(raw_title: str, domain: str) -> str:
     cleaned = cleaned.strip()
     # Fallback to domain root if title is too generic
     if len(cleaned) < 4 or cleaned.lower() in ("home", "index", "overview", "scholarships", "department"):
-        root = domain.split(".")[0].replace("www.", "").replace("-", " ")
-        cleaned = root.title() + " University"
+        return domain
+    if cleaned.lower().startswith(("phd in ", "doctoral program", "master of ", "graduate admissions")):
+        return domain
     return cleaned
 
 class DiscoveryEngine:

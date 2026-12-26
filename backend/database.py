@@ -1566,6 +1566,7 @@ def insert_scholarships(job_id: int, scholarships_data: List[Dict[str, Any]], pr
 
             cursor.execute("""
             UPDATE scholarships SET
+                university = COALESCE(NULLIF(NULLIF(?, ''), 'Unknown'), university),
                 job_id = COALESCE(?, job_id),
                 funding_category = COALESCE(NULLIF(?, 'Unclear funding'), funding_category),
                 funding_type = COALESCE(NULLIF(?, 'Unknown'), funding_type),
@@ -1587,6 +1588,7 @@ def insert_scholarships(job_id: int, scholarships_data: List[Dict[str, Any]], pr
                 is_stale = 0
             WHERE id = ?
             """, (
+                s.get("university") or "",
                 job_id,
                 s.get("funding_category", "Unclear funding"),
                 s.get("funding_type", "Unknown"),
@@ -1805,6 +1807,7 @@ def insert_professors(job_id: int, professors_data: List[Dict[str, Any]], profil
 
             cursor.execute("""
             UPDATE professors SET
+                university = COALESCE(NULLIF(NULLIF(?, ''), 'Unknown'), university),
                 job_id = COALESCE(?, job_id),
                 department = ?,
                 lab_group = ?,
@@ -1833,6 +1836,7 @@ def insert_professors(job_id: int, professors_data: List[Dict[str, Any]], profil
                 is_stale = 0
             WHERE id = ?
             """, (
+                p.get("university") or "",
                 job_id,
                 merged_dept,
                 merged_lab,

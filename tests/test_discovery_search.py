@@ -137,7 +137,7 @@ def test_brave_search_provider_mock():
 
 def test_search_provider_factory():
     # Test Null fallback
-    with patch("backend.config.config.search_provider", ""), patch("os.getenv", return_value=""):
+    with patch("backend.config.config.search_provider", ""), patch("backend.config.config.search_api_key", ""), patch("os.getenv", return_value=""):
         p_null = get_search_provider()
         assert isinstance(p_null, NullSearchProvider)
 
@@ -436,4 +436,3 @@ def test_discovery_api_endpoints():
         res_cov = client.get(f"/api/jobs/{job_id}/coverage")
         assert res_cov.status_code == 200
         assert "disclaimer" in res_cov.json()
-

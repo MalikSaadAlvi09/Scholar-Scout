@@ -81,7 +81,13 @@ class ResearchJobWorker:
                             max_pages_per_univ=int(cfg_data.get("max_pages_per_univ", 10)),
                             time_limit_sec=int(job.get("time_budget_sec") or 300)
                         )
-                        await gathering_agent.execute_agent_pipeline(job["id"], run_cfg)
+                        try:
+                            await gathering_agent.execute_agent_pipeline(job["id"], run_cfg)
+                        except Exception as exc:
+                            logger.exception("Gathering job %s failed", job["id"])
+                            if get_job(job["id"])["status"] not in ("paused", "cancelled"):
+                                update_job_status(job["id"], "failed", current_step="Gathering stopped",
+                                                  error_message=f"Gathering failed ({type(exc).__name__}). Check the server log.")
                     elif job.get("job_type") == "discovery_job":
                         await self._process_discovery_job(job)
                     else:
