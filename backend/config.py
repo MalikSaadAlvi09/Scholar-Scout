@@ -40,70 +40,16 @@ else:
 
 # Complete NVIDIA NIM Models Catalog
 NVIDIA_MODELS_CATALOG = [
-    {
-        "id": "nvidia/llama-3.1-nemotron-70b-instruct",
-        "name": "NVIDIA Llama 3.1 Nemotron 70B Instruct (Flagship)",
-        "category": "Flagship Reasoning",
-        "context_length": 128000,
-        "description": "NVIDIA's customized, top-tier model optimized for complex academic reasoning and structured JSON extraction."
-    },
-    {
-        "id": "meta/llama-3.3-70b-instruct",
-        "name": "Meta Llama 3.3 70B Instruct",
-        "category": "High Accuracy",
-        "context_length": 128000,
-        "description": "State-of-the-art 70B parameter model with advanced reasoning and factual accuracy."
-    },
-    {
-        "id": "meta/llama-3.1-70b-instruct",
-        "name": "Meta Llama 3.1 70B Instruct",
-        "category": "High Accuracy",
-        "context_length": 128000,
-        "description": "Industry benchmark open-weights model for precision summarization and faculty profile analysis."
-    },
-    {
-        "id": "meta/llama-3.1-8b-instruct",
-        "name": "Meta Llama 3.1 8B Instruct (Ultra Fast)",
-        "category": "Fast & Efficient",
-        "context_length": 128000,
-        "description": "Lightning fast and cost effective for high-volume university page scraping."
-    },
-    {
-        "id": "deepseek-ai/deepseek-r1",
-        "name": "DeepSeek R1 (Reasoning)",
-        "category": "Advanced Reasoning",
-        "context_length": 64000,
-        "description": "Reinforcement-learning optimized deep reasoning model for intricate scholarship eligibility."
-    },
-    {
-        "id": "qwen/qwen2.5-72b-instruct",
-        "name": "Qwen 2.5 72B Instruct",
-        "category": "High Accuracy",
-        "context_length": 128000,
-        "description": "High-capacity multilingual model with exceptional structured extraction capability."
-    },
-    {
-        "id": "mistralai/mistral-large-2-instruct",
-        "name": "Mistral Large 2 Instruct",
-        "category": "High Accuracy",
-        "context_length": 128000,
-        "description": "Flagship 123B model by Mistral AI for rigorous text analysis."
-    },
-    {
-        "id": "mistralai/mixtral-8x7b-instruct-v0.1",
-        "name": "Mixtral 8x7B Instruct",
-        "category": "Mixture of Experts",
-        "context_length": 32000,
-        "description": "High-throughput Mixture-of-Experts architecture."
-    },
-    {
-        "id": "nvidia/nemotron-4-340b-instruct",
-        "name": "NVIDIA Nemotron 4 340B Instruct",
-        "category": "Heavyweight Enterprise",
-        "context_length": 4096,
-        "description": "Massive 340B parameter foundational model."
-    }
+    dict(id=name, name=name.split("/")[-1], category="NVIDIA NIM", description=name)
+    for name in (
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "nvidia/nemotron-3-ultra-550b-a55b",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "nvidia/nemotron-3.5-bolt-e4b",
+    )
 ]
+
 
 def _parse_keys_string(raw: Optional[str]) -> List[str]:
     """Parses comma, semicolon, newline, or whitespace separated API keys into a clean, unique list."""
@@ -146,15 +92,13 @@ class AppConfig:
         # Primary key for backward compatibility
         self.llm_api_key: str = self.llm_api_keys[0] if self.llm_api_keys else ""
 
-        # Model ID: exact model available in user's provider account
-        self.llm_model = (
-            os.getenv("LLM_MODEL")
-            or os.getenv("NEMOTRON_MODEL_NAME")
-            or "nvidia/llama-3.1-nemotron-70b-instruct"
-        ).strip()
-
-        # Fallback model list
-        raw_fallbacks = os.getenv("LLM_FALLBACK_MODELS", "meta/llama-3.3-70b-instruct,meta/llama-3.1-70b-instruct,meta/llama-3.1-8b-instruct")
+        nvidia = self.llm_base_url.rstrip("/") == "https://integrate.api.nvidia.com/v1"
+        self.llm_model = (os.getenv("LLM_MODEL") or os.getenv("NEMOTRON_MODEL_NAME") or "nvidia/nemotron-3.5-lightning-30b-a3b").strip()
+        if nvidia and self.llm_model == "nvidia/llama-3.1-nemotron-70b-instruct":
+            self.llm_model = "nvidia/nemotron-3.5-lightning-30b-a3b"
+        raw_fallbacks = os.getenv("LLM_FALLBACK_MODELS", "nvidia/nemotron-3-ultra-550b-a55b" if nvidia else "")
+        if nvidia and raw_fallbacks.startswith("meta/llama-3.3-70b-instruct,meta/llama-3.1-70b-instruct,"):
+            raw_fallbacks = "nvidia/nemotron-3-ultra-550b-a55b"
         self.llm_fallback_models: List[str] = [m.strip() for m in raw_fallbacks.split(",") if m.strip()]
 
         # Request timeout and concurrency
@@ -177,9 +121,7 @@ class AppConfig:
 
         self.search_api_key = (
             os.getenv("SEARCH_API_KEY")
-            or os.getenv("TAVILY_API_KEY")
-            or os.getenv("SERPAPI_API_KEY")
-            or os.getenv("BRAVE_SEARCH_API_KEY")
+            or os.getenv(self.search_provider.upper() + "_API_KEY")
             or ""
         ).strip()
 
@@ -376,8 +318,13 @@ CRAWL_TIMEOUT_SECONDS={self.crawl_timeout}
 DEBUG_MODE={self.debug}
 """
         try:
-            with open(ENV_FILE, "w", encoding="utf-8") as f:
-                f.write(env_content)
+            from dotenv import set_key
+            for line in env_content.splitlines():
+                if line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                if key not in {"SEARCH_API_KEY", "NVIDIA_API_KEYS", "LLM_API_KEY"}:
+                    set_key(str(ENV_FILE), key, value)
         except Exception as e:
             print(f"[Config] Warning: Failed to write .env file: {e}")
 

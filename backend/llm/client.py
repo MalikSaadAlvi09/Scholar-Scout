@@ -278,6 +278,29 @@ class AIClient:
 
         return cleaned.strip()
 
+    async def _complete(self, client, structured=False, **kwargs):
+        models = list(dict.fromkeys([config.llm_model, *config.llm_fallback_models]))
+        for model in models:
+            try:
+                if structured and self._supports_json_mode is not False:
+                    try:
+                        result = await client.chat.completions.create(
+                            model=model, response_format={"type": "json_object"}, **kwargs)
+                        self._supports_json_mode = True
+                        return result
+                    except Exception as exc:
+                        if not any(x in str(exc).lower() for x in ("response_format", "json_object")):
+                            raise
+                        self._supports_json_mode = False
+                return await client.chat.completions.create(model=model, **kwargs)
+            except Exception as exc:
+                status = getattr(exc, "status_code", None)
+                unavailable = status in (404, 410, 502, 503, 504) or any(
+                    token in str(exc).lower() for token in ("model not found", "model_not_found", "404", "model is deprecated"))
+                if not unavailable or model == models[-1]:
+                    raise
+                logger.warning("Model %s unavailable, trying next configured model", model)
+
     async def generate_structured(
         self,
         schema: Type[T],
@@ -295,45 +318,12 @@ class AIClient:
         full_system = f"{SECURITY_INSTRUCTIONS}\n\n{system_prompt}\n\nCRITICAL: Respond ONLY with a valid JSON object conforming to the required schema. Do not output text outside the JSON."
 
         async def call_provider(client: AsyncOpenAI):
-            models_to_try = [config.llm_model] + [m for m in config.llm_fallback_models if m != config.llm_model]
-
-            for idx, model_id in enumerate(models_to_try):
-                kwargs: Dict[str, Any] = {
-                    "model": model_id,
-                    "messages": [
-                        {"role": "system", "content": full_system},
-                        {"role": "user", "content": user_prompt}
-                    ],
-                    "temperature": temperature,
-                    "max_tokens": max_tokens
-                }
-
-                if self._supports_json_mode is not False:
-                    try:
-                        kwargs["response_format"] = {"type": "json_object"}
-                        resp = await client.chat.completions.create(**kwargs)
-                        self._supports_json_mode = True
-                        return resp
-                    except Exception as e:
-                        err_msg = str(e).lower()
-                        if "response_format" in err_msg or "json_object" in err_msg or "unsupported" in err_msg:
-                            self._supports_json_mode = False
-                            kwargs.pop("response_format", None)
-                            return await client.chat.completions.create(**kwargs)
-                        elif "not found" in err_msg or "404" in err_msg:
-                            if idx < len(models_to_try) - 1:
-                                logger.warning(f"[AI Client] Model {model_id} not available. Falling back to {models_to_try[idx+1]}...")
-                                continue
-                        raise e
-                else:
-                    try:
-                        return await client.chat.completions.create(**kwargs)
-                    except Exception as e:
-                        err_msg = str(e).lower()
-                        if ("not found" in err_msg or "404" in err_msg) and idx < len(models_to_try) - 1:
-                            logger.warning(f"[AI Client] Model {model_id} not available. Falling back to {models_to_try[idx+1]}...")
-                            continue
-                        raise e
+            return await self._complete(
+                client, structured=True,
+                messages=[{"role": "system", "content": full_system},
+                          {"role": "user", "content": user_prompt}],
+                temperature=temperature, max_tokens=max_tokens,
+            )
 
         response, latency_ms = await self._execute_with_retry(call_provider, job_id=job_id)
         raw_text = response.choices[0].message.content or ""
@@ -420,8 +410,8 @@ Original Invalid Output:
 Provide the corrected JSON:"""
 
         async def call_repair(client: AsyncOpenAI):
-            return await client.chat.completions.create(
-                model=config.llm_model,
+            return await self._complete(
+                client,
                 messages=[
                     {"role": "system", "content": repair_system},
                     {"role": "user", "content": repair_user}
@@ -465,8 +455,8 @@ Provide the corrected JSON:"""
         full_system = f"{SECURITY_INSTRUCTIONS}\n\n{system_prompt}"
 
         async def call_provider(client: AsyncOpenAI):
-            return await client.chat.completions.create(
-                model=config.llm_model,
+            return await self._complete(
+                client,
                 messages=[
                     {"role": "system", "content": full_system},
                     {"role": "user", "content": user_prompt}

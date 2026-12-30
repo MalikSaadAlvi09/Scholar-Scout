@@ -16,7 +16,7 @@ from backend.profiles.manager import get_task_specific_profile
 from backend.logging_utils import logger
 
 # Canonical reference date for current operations
-CURRENT_REFERENCE_DATE = date(2026, 9, 29)
+CURRENT_REFERENCE_DATE = date.today()
 
 FUNDING_SYSTEM_PROMPT = """You are an expert academic funding extraction system for ScholarScout.
 Analyze the provided university webpage text and extract all official scholarships, fellowships, graduate research/teaching assistantships, tuition waivers, and bursaries.
@@ -499,11 +499,12 @@ def heuristic_funding_extractor(page_url: str, text_content: str, profile: Dict[
         stipend_amount = "Unknown"
         stipend_freq = "Unknown"
         stipend_match = re.search(r'(\$\s?[\d,]+|£\s?[\d,]+|€\s?[\d,]+)\s*(?:annual stipend|monthly stipend|stipend|per year|per month|\/year|\/month)?', p_clean, re.I)
-        if stipend_match and any(w in p_lower for w in ["stipend", "living", "allowance", "salary"]):
+        if stipend_match and any(w in p_lower[max(0, stipend_match.start()-50):stipend_match.end()+50]
+                                 for w in ["stipend", "living", "allowance", "salary"]):
             stipend_amount = stipend_match.group(0).strip()
-            if "month" in p_lower:
+            if "month" in stipend_amount.lower():
                 stipend_freq = "Monthly"
-            elif "year" in p_lower or "annual" in p_lower:
+            elif "year" in stipend_amount.lower() or "annual" in stipend_amount.lower():
                 stipend_freq = "Annual"
 
         # Detect Tuition Coverage
@@ -533,7 +534,7 @@ def heuristic_funding_extractor(page_url: str, text_content: str, profile: Dict[
         if raw_deadline != "Unknown" and len(raw_deadline.split()) > 8:
             raw_deadline = " ".join(raw_deadline.split()[:6])
 
-        date_iso = parse_date_only(raw_deadline, CURRENT_REFERENCE_DATE) or parse_date_only(p_clean, CURRENT_REFERENCE_DATE) or "Unknown"
+        date_iso = parse_date_only(raw_deadline, CURRENT_REFERENCE_DATE) or "Unknown"
         opp_status = compute_opportunity_status(raw_deadline, date_iso, p_clean, CURRENT_REFERENCE_DATE)
 
         # Detect Funding Type
@@ -616,8 +617,8 @@ def heuristic_funding_extractor(page_url: str, text_content: str, profile: Dict[
             "title": title,
             "university": profile.get("target_institution", "Unknown"),
             "country": profile.get("target_country", "Unknown"),
-            "program": profile.get("target_field", "Departmental"),
-            "degree_level": profile.get("target_degree", "Graduate"),
+            "program": "Unknown",
+            "degree_level": "PhD" if re.search(r"\b(ph\.?d|doctoral)\b", p_lower) else "Unknown",
             "funding_category": funding_cat,
             "funding_type": ftype,
             "intake_and_year": intake_and_year,
@@ -630,21 +631,21 @@ def heuristic_funding_extractor(page_url: str, text_content: str, profile: Dict[
             "stipend_frequency": stipend_freq,
             "amount": amount,
             "currency": currency,
-            "funding_duration": "4 years guaranteed" if "4 year" in p_lower else "Unknown",
+            "funding_duration": "4 years" if "4 year" in p_lower else "Unknown",
             "insurance_and_travel": ins_travel,
             "other_costs": "Unknown",
             "obligations": obligations,
-            "renewal_conditions": "Maintain 3.5 GPA" if "maintain" in p_lower and "gpa" in p_lower else "Unknown",
+            "renewal_conditions": "Unknown",
             "application_fee": "None stated",
             "deadline": raw_deadline,
             "deadline_date": date_iso,
             "opportunity_status": opp_status,
-            "application_route": "Automatic consideration with degree application" if "automatic" in p_lower else "Unknown",
+            "application_route": "Automatic consideration with degree application" if re.search(r"automatic(?:ally)? consider(?:ation|ed)", p_lower) else "Unknown",
             "official_url": page_url,
-            "eligibility": f"Degree: {profile.get('target_degree', 'Graduate')} relevant.",
+            "eligibility": claims_evidence.get("eligibility", acad_reqs)[:450],
             "eligibility_status": elig_status,
             "eligibility_explanation": elig_exp,
-            "department": profile.get("target_field", "Departmental"),
+            "department": "Unknown",
             "evidence_snippet": p_clean[:400],
             "claims_evidence": claims_evidence,
             "source_url": page_url,

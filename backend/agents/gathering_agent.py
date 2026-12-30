@@ -244,6 +244,12 @@ class GatheringAgentOrchestrator:
                     )
 
                     pages_seen += 1
+                    fraction = min(1, uni_pages / max(1, run_config.max_pages_per_univ))
+                    update_job_status(
+                        job_id=job_id, status="running", pages_crawled=pages_seen,
+                        current_step=f"{uni_name} · page {uni_pages} · {page_type}",
+                        progress_pct=25 + int(60 * (idx + fraction) / len(discovered_unis))
+                    )
                     if not 200 <= (page_info.get("status_code", 200) or 0) < 300:
                         continue
                     if text_content:
@@ -256,6 +262,20 @@ class GatheringAgentOrchestrator:
                                                     item.get("title") or "", re.I)
                                        and not re.search(r"awarded .*grant|receives? .*grant", item.get("title") or "", re.I)]
                             if found_f:
+                                heading = (page_title or "").split("|")[0].strip()
+                                if len(found_f) == 1 and re.search(r"\b(fellowship|scholarship|assistantship)\b", heading, re.I):
+                                    found_f[0]["title"] = heading
+                                root = uni.get("root_domain", "").lower()
+                                applications = set()
+                                for link in page_info.get("links", []):
+                                    parsed = urlparse(link.get("url", ""))
+                                    host = parsed.hostname or ""
+                                    if (root and parsed.scheme == "https"
+                                            and (host == root or host.endswith("." + root))
+                                            and re.search(r"apply (?:now|here|for this)|application form", link.get("text", ""), re.I)):
+                                        applications.add(link["url"])
+                                if len(found_f) == len(applications) == 1 and page_type in ("scholarships_funding", "funded_positions"):
+                                    found_f[0]["application_route"] = applications.pop()
                                 for f in found_f:
                                     f["university"] = uni_name
                                     f["country"] = uni_country
@@ -279,6 +299,25 @@ class GatheringAgentOrchestrator:
                                 ranked_p = sorted(found_p, key=lambda x: int(x.get("match_score", 0)), reverse=True)[:run_config.max_faculty_per_univ]
                                 for p in ranked_p:
                                     p["university"] = uni_name
+                                    heading = (page_title or "").split("|")[0].strip()
+                                    parts = p.get("name", "").lower().split()
+                                    if (len(parts) >= 2 and len(heading.split()) <= 9
+                                            and heading.lower().startswith(parts[0] + " ")
+                                            and parts[-1] in heading.lower().split()):
+                                        p["name"] = heading
+                                        # A personal profile may list the role and department
+                                        # directly below the name, outside the biography.
+                                        from bs4 import BeautifulSoup
+                                        profile_html = page_info.get('html_content')
+                                        details = (BeautifulSoup(profile_html, 'html.parser').get_text(' ', strip=True)
+                                                   if profile_html else text_content)
+                                        role = re.search(
+                                            re.escape(heading) + r"\s+((?:(?:Research|Associate|Assistant|Clinical|Adjunct|Full) )*Professor)"
+                                            r"\s+([A-Z][A-Za-z &,-]{2,75}?)\s+(?:Phone|Office|Email)\b",
+                                            details,
+                                        )
+                                        if role:
+                                            p["title"], p["department"] = role.groups()
                                 inserted_p = insert_professors(job_id, ranked_p, profile_version=1)
                                 all_professors.extend(ranked_p)
                                 uni_professors += inserted_p

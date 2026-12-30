@@ -654,8 +654,8 @@
                 <div class="alert alert-warning hidden" id="unconfiguredProviderAlert">
                   <div class="alert-icon">⚠️</div>
                   <div class="alert-body">
-                    <strong>Search Provider API Key Not Configured</strong>
-                    <p>To run Autonomous Discovery, please configure an API key for <strong>Tavily Search API</strong>, <strong>SerpAPI</strong>, or <strong>Brave Search</strong> in Settings. Alternatively, switch to <strong>Single University URL</strong> or <strong>Batch URL Import</strong> mode to crawl universities directly without an external search API.</p>
+                    <strong>Direct university research available</strong>
+                    <p>Select a tracked university in Start Agent. Web search is optional and managed in .env.</p>
                   </div>
                 </div>
 
@@ -1853,21 +1853,11 @@
                   <div class="form-group">
                     <label for="setting_model_select"><strong>NVIDIA Model Selection *</strong></label>
                     <select id="setting_model_select" class="form-control font-medium">
-                      <optgroup label="🌟 Flagship & High Accuracy Models">
-                        <option value="nvidia/llama-3.1-nemotron-70b-instruct" selected>nvidia/llama-3.1-nemotron-70b-instruct (Nemotron 70B - Recommended)</option>
-                        <option value="meta/llama-3.3-70b-instruct">meta/llama-3.3-70b-instruct (Llama 3.3 70B - High Reasoning)</option>
-                        <option value="meta/llama-3.1-70b-instruct">meta/llama-3.1-70b-instruct (Llama 3.1 70B - High Accuracy)</option>
-                        <option value="deepseek-ai/deepseek-r1">deepseek-ai/deepseek-r1 (DeepSeek R1 - Advanced Reasoning)</option>
-                        <option value="qwen/qwen2.5-72b-instruct">qwen/qwen2.5-72b-instruct (Qwen 2.5 72B - Multilingual)</option>
-                        <option value="mistralai/mistral-large-2-instruct">mistralai/mistral-large-2-instruct (Mistral Large 2 123B)</option>
-                      </optgroup>
-                      <optgroup label="⚡ Fast & High-Throughput Models">
-                        <option value="meta/llama-3.1-8b-instruct">meta/llama-3.1-8b-instruct (Llama 3.1 8B - Ultra Fast Scraping)</option>
-                        <option value="mistralai/mixtral-8x7b-instruct-v0.1">mistralai/mixtral-8x7b-instruct-v0.1 (Mixtral 8x7B MoE)</option>
-                      </optgroup>
-                      <optgroup label="🏢 Heavyweight & Enterprise">
-                        <option value="nvidia/nemotron-4-340b-instruct">nvidia/nemotron-4-340b-instruct (Nemotron 4 340B)</option>
-                      </optgroup>
+                      <option value="nvidia/nemotron-3.5-lightning-30b-a3b">nvidia/nemotron-3.5-lightning-30b-a3b</option>
+                      <option value="nvidia/nemotron-3-ultra-550b-a55b">nvidia/nemotron-3-ultra-550b-a55b</option>
+                      <option value="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning">nvidia/nemotron-3-nano-omni-30b-a3b-reasoning</option>
+                      <option value="nvidia/nemotron-3.5-super-vl-120b-a12b">nvidia/nemotron-3.5-super-vl-120b-a12b</option>
+                      <option value="nvidia/nemotron-3.5-bolt-e4b">nvidia/nemotron-3.5-bolt-e4b</option>
                       <option value="custom">✏️ Enter Custom Model Identifier...</option>
                     </select>
                   </div>
@@ -1875,7 +1865,7 @@
                   <!-- Custom Model Input (shown if custom selected) -->
                   <div class="form-group hidden" id="customModelInputGroup">
                     <label for="setting_model_name">Custom Model Identifier *</label>
-                    <input type="text" id="setting_model_name" class="form-control font-mono" placeholder="e.g. nvidia/llama-3.1-nemotron-70b-instruct or gpt-4o">
+                    <input type="text" id="setting_model_name" class="form-control font-mono" placeholder="e.g. nvidia/nemotron-3.5-lightning-30b-a3b or gpt-4o">
                   </div>
 
                   <div class="form-row-2">
@@ -1958,22 +1948,7 @@
 
                   <!-- Provider Setup Guides Accordion -->
                   <div class="setup-guide-box mt-3">
-                    <details>
-                      <summary>📖 How to get a free Search Provider API Key</summary>
-                      <div class="guide-content text-xs mt-2">
-                        <div class="provider-guide-item mb-2">
-                          <strong>1. Tavily Search API (1,000 free credits/mo):</strong>
-                          <p>Sign up at <a href="https://tavily.com" target="_blank" rel="noopener">tavily.com</a>, copy your API key from the dashboard, select "Tavily" above, paste the key, and save.</p>
-                        </div>
-                        <div class="provider-guide-item mb-2">
-                          <strong>2. SerpAPI (100 free Google searches/mo):</strong>
-                          <p>Register at <a href="https://serpapi.com" target="_blank" rel="noopener">serpapi.com</a>, copy your private key, select "SerpAPI", paste, and save.</p>
-                        </div>
-                        <div class="provider-guide-item">
-                          <strong>3. Brave Search API (2,000 free queries/mo):</strong>
-                          <p>Sign up at <a href="https://brave.com/search/api/" target="_blank" rel="noopener">brave.com/search/api</a>, generate a Web Search subscription token, and paste above.</p>
-                        </div>
-                      </div>
+                    <details><summary>Search configuration</summary>Credentials are loaded from the local .env file.
                     </details>
                   </div>
                 </form>

@@ -99,9 +99,9 @@ def test_nvidia_models_catalog_endpoint(client):
     
     # Verify flagship models are present
     model_ids = [m["id"] for m in data["catalog"]]
-    assert "nvidia/llama-3.1-nemotron-70b-instruct" in model_ids
-    assert "meta/llama-3.3-70b-instruct" in model_ids
-    assert "deepseek-ai/deepseek-r1" in model_ids
+    assert "nvidia/nemotron-3.5-lightning-30b-a3b" in model_ids
+    assert "nvidia/nemotron-3-ultra-550b-a55b" in model_ids
+    assert "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning" in model_ids
 
 
 def test_test_all_keys_diagnostics_endpoint(client):
@@ -112,8 +112,8 @@ def test_test_all_keys_diagnostics_endpoint(client):
             "valid_keys": 2,
             "all_valid": True,
             "results": [
-                {"index": 1, "masked_key": "nvapi-1234...9999", "valid": True, "latency_ms": 120, "model": "nvidia/llama-3.1-nemotron-70b-instruct"},
-                {"index": 2, "masked_key": "nvapi-5678...0000", "valid": True, "latency_ms": 115, "model": "nvidia/llama-3.1-nemotron-70b-instruct"}
+                {"index": 1, "masked_key": "nvapi-1234...9999", "valid": True, "latency_ms": 120, "model": "nvidia/nemotron-3.5-lightning-30b-a3b"},
+                {"index": 2, "masked_key": "nvapi-5678...0000", "valid": True, "latency_ms": 115, "model": "nvidia/nemotron-3.5-lightning-30b-a3b"}
             ]
         }
         res = client.post("/api/settings/test-all-keys")

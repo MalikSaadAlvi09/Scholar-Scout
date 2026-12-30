@@ -60,19 +60,10 @@
 - **1-Click End-to-End Pipeline**: A single prominent header button triggers autonomous university discovery, official scholarship crawling, and faculty scraping in the background.
 - **Quick Profile Input Modal**: Immediate degree multi-selection (`BS`, `MS`, `MPhil`, `Ph.D.`), subject / field of study free-text, and optional target country preferences.
 - **NVIDIA Multi-Key Pool & Round-Robin Load Balancing**:
-  - Accepts multiple NVIDIA API keys via `NVIDIA_API_KEYS` / `LLM_API_KEYS` in `.env` or UI Settings.
+  - Accepts multiple NVIDIA API keys via `NVIDIA_API_KEYS` / `LLM_API_KEYS` in .env.
   - Automatically distributes requests across keys and seamlessly fails over on rate limits (`HTTP 429`) or quota exhaustion.
   - One-click diagnostics to verify all keys in the pool simultaneously (`POST /api/settings/test-all-keys`).
-- **NVIDIA NIM Model Catalog**: Select from top-tier reasoning and fast scraping models:
-  - `nvidia/llama-3.1-nemotron-70b-instruct` (Flagship / High Accuracy - Default)
-  - `meta/llama-3.3-70b-instruct` (Llama 3.3 70B - High Reasoning)
-  - `meta/llama-3.1-70b-instruct` (Llama 3.1 70B)
-  - `deepseek-ai/deepseek-r1` (DeepSeek R1 - Advanced Math/Code Reasoning)
-  - `qwen/qwen2.5-72b-instruct` (Qwen 2.5 72B - Multilingual)
-  - `mistralai/mistral-large-2-instruct` (Mistral Large 2 123B)
-  - `meta/llama-3.1-8b-instruct` (Llama 3.1 8B - High Throughput)
-  - `mistralai/mixtral-8x7b-instruct-v0.1` (Mixtral 8x7B MoE)
-  - `nvidia/nemotron-4-340b-instruct` (Nemotron 4 340B)
+- **NVIDIA NIM** defaults to nvidia/nemotron-3.5-lightning-30b-a3b with nvidia/nemotron-3-ultra-550b-a55b as fallback.
   - Custom model identifiers supported.
 - **Strict Verification & Fact-Grounded Data Collection**:
   - Scrapes official funding pages for name, degree level, coverage (tuition/stipend), eligibility, deadline, and official URL.
@@ -139,7 +130,7 @@ ScholarScout/
 │   ├── css/styles.css      # Glassmorphic dark theme, terminal styling, key badges
 │   ├── js/app.js           # Frontend controller, gathering agent poller & NVIDIA key pool UI
 │   └── index.html          # Single-page web dashboard (10 screens, Start Agent modal, live terminal)
-├── tests/                  # Complete automated pytest test suite (156 tests)
+├── tests/                  # Complete automated pytest test suite
 │   ├── test_gathering_agent.py        # Autonomous agent, multi-key rotation, 429 failover & Excel exports
 │   ├── test_ai_client.py              # AI client, retries, bounded repair & error classification
 │   ├── test_ai_security.py            # Prompt injection defense & tag containment
@@ -167,99 +158,29 @@ ScholarScout/
 
 ---
 
-## ⚙️ Environment Variables & Configuration
+## Windows setup
 
-| Variable | Description | Default |
-| :--- | :--- | :--- |
-| `NVIDIA_API_KEYS` / `LLM_API_KEYS` | Multiple NVIDIA / OpenAI API keys (comma or newline separated) | `""` |
-| `LLM_API_KEY` | Primary fallback API Key for NVIDIA NIM or OpenAI-compatible provider | `""` |
-| `LLM_BASE_URL` | Base URL of OpenAI-compatible API endpoint | `https://integrate.api.nvidia.com/v1` |
-| `LLM_MODEL` | Exact model identifier (e.g. `nvidia/llama-3.1-nemotron-70b-instruct`) | `nvidia/llama-3.1-nemotron-70b-instruct` |
-| `LLM_FALLBACK_MODELS` | Comma-separated list of fallback models on provider error | `meta/llama-3.3-70b-instruct,meta/llama-3.1-70b-instruct,meta/llama-3.1-8b-instruct` |
-| `LLM_TIMEOUT_SECONDS` | Maximum timeout per request in seconds | `45.0` |
-| `LLM_MAX_CONCURRENCY` | Maximum concurrent requests to provider | `3` |
-| `LLM_MAX_RETRIES` | Bounded retries for temporary failures (5xx / 429) | `3` |
-| `JOB_MAX_LLM_REQUESTS`| Request budget limit per research run | `25` |
-| `JOB_MAX_LLM_TOKENS`  | Token safety budget limit per research run | `60000` |
-| `SEARCH_PROVIDER` | Search provider: `tavily`, `serpapi`, `brave`, or empty | `""` |
-| `SEARCH_API_KEY` | API key for the configured search provider | `""` |
-| `SEARCH_MAX_QUERIES_PER_JOB` | Maximum search queries generated per discovery run | `5` |
-| `SEARCH_MAX_RESULTS_PER_QUERY` | Maximum search leads retrieved per query | `10` |
-| `DISCOVERY_MAX_UNIVERSITIES` | Maximum universities crawled per discovery run | `5` |
-| `APP_HOST` | Local server bind address | `127.0.0.1` |
-| `APP_PORT` | Local server port | `8001` |
-| `DATABASE_PATH` | Path to persistent SQLite database file | `scholarships.db` |
-| `CRAWL_MAX_PAGES` | Max pages scanned per university run | `15` |
-| `CRAWL_TIMEOUT_SECONDS`| Webpage fetch timeout | `12` |
+Install Python 3.11 or newer with pip and extract the ZIP first. Double-click
+start_scholarscout.bat or run .\start_scholarscout.bat from PowerShell in this folder.
+The script uses py or python, prepares .venv, installs requirements and Chromium,
+then opens http://127.0.0.1:8001 after the server responds. Stop with Ctrl+C.
 
----
+## Local configuration
 
-## 🪟 Quickstart Guide
+Direct university research works without an AI key. Copy .env.example to .env
+only if you have no .env. Set SEARCH_PROVIDER and SEARCH_API_KEY or use a matching
+TAVILY_API_KEY, SERPAPI_API_KEY or BRAVE_SEARCH_API_KEY. For optional AI extraction
+set NVIDIA_API_KEYS or LLM_API_KEY. Edit LLM_MODEL and LLM_FALLBACK_MODELS to match
+your endpoint and account. Restart after changes. Keep the app on localhost.
 
-### 1. Install Dependencies
-```powershell
-python -m pip install -r requirements.txt
-playwright install chromium
-```
+## Research and verification
 
-### 2. Configure Environment or Run Dashboard
-```powershell
-copy .env.example .env
-python run.py
-```
-Open **`http://127.0.0.1:8001`** in your web browser.
+Track a university with an official funding or faculty directory URL. Open Start Agent,
+select the university, enter a subject and degree and click Start Gathering. Check
+live progress and export the finished job as CSV or Excel. Run separately from a
+department directory if funding pages have no faculty links. Results are research
+leads. Check eligibility, deadlines, application routes and public contact attribution
+on each source before relying on them. Missing fields and zero results are possible.
+No email is required to run gathering.
 
-### 3. Run Automated Tests
-```powershell
-python -m pytest
-```
-All **156 tests** across all 18 test modules will execute and verify the entire system.
-```
-
----
-
-## ⚙️ Environment Variables & Configuration
-
-| Variable | Description | Default |
-| :--- | :--- | :--- |
-| `LLM_API_KEY` | API Key for NVIDIA NIM or OpenAI-compatible provider | `""` |
-| `LLM_BASE_URL` | Base URL of OpenAI-compatible API endpoint | `https://integrate.api.nvidia.com/v1` |
-| `LLM_MODEL` | Exact model ID available in your provider account | `nvidia/llama-3.1-nemotron-70b-instruct` |
-| `LLM_TIMEOUT_SECONDS` | Maximum timeout per request in seconds | `45.0` |
-| `LLM_MAX_CONCURRENCY` | Maximum concurrent requests to provider | `3` |
-| `LLM_MAX_RETRIES` | Bounded retries for temporary failures (5xx / 429) | `3` |
-| `JOB_MAX_LLM_REQUESTS`| Request budget limit per research run | `25` |
-| `JOB_MAX_LLM_TOKENS`  | Token safety budget limit per research run | `60000` |
-| `SEARCH_PROVIDER` | Search provider: `tavily`, `serpapi`, `brave`, or empty | `""` |
-| `SEARCH_API_KEY` | API key for the configured search provider | `""` |
-| `SEARCH_MAX_QUERIES_PER_JOB` | Maximum search queries generated per discovery run | `5` |
-| `SEARCH_MAX_RESULTS_PER_QUERY` | Maximum search leads retrieved per query | `10` |
-| `DISCOVERY_MAX_UNIVERSITIES` | Maximum universities crawled per discovery run | `5` |
-| `APP_HOST` | Local server bind address | `127.0.0.1` |
-| `APP_PORT` | Local server port | `8001` |
-| `DATABASE_PATH` | Path to persistent SQLite database file | `scholarships.db` |
-| `CRAWL_MAX_PAGES` | Max pages scanned per university run | `15` |
-| `CRAWL_TIMEOUT_SECONDS`| Webpage fetch timeout | `12` |
-
----
-
-## 🪟 Quickstart Guide
-
-### 1. Install Dependencies
-```powershell
-python -m pip install -r requirements.txt
-playwright install chromium
-```
-
-### 2. Configure Environment or Run Dashboard
-```powershell
-copy .env.example .env
-python run.py
-```
-Open **`http://127.0.0.1:8001`** in your web browser.
-
-### 3. Run Automated Tests
-```powershell
-python -m pytest
-```
-All **145 tests** across all 17 test modules will execute and verify the entire system.
+Run .venv\Scripts\python.exe -m pytest tests -q for automated checks.

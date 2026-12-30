@@ -447,6 +447,7 @@ class UniversityCrawler:
                 "text_content": page_data.text_content,
                 "html_content": page_data.html_content,
                 "emails": page_data.emails,
+                "links": page_data.links,
                 "status_code": page_data.status_code,
                 "retrieval_method": page_data.retrieval_method,
                 "content_hash": page_data.content_hash,

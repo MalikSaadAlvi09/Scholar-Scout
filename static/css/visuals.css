@@ -99,3 +99,12 @@ body { background: #f4f7f7; }
 .overview-col-side .card-title-group { flex-wrap: wrap; gap: 7px; }
 .metric-label, .metric-sub { white-space: normal; overflow: visible; text-overflow: clip; }
 @media (max-width: 768px) { .metrics-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .metric-card { align-items: flex-start; } }
+
+@media (max-width: 640px) {
+  .degree-checkbox-group, .agent-counters-grid { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+  #agentStartModalBackdrop .modal-dialog, #agentProgressModalBackdrop .modal-dialog {
+    width: 96vw; max-height: 94dvh; overflow-y: auto; overflow-wrap: anywhere;
+  }
+  .modal-footer { flex-wrap: wrap; gap: 8px; }
+  #launchAgentBtn { flex: 1; min-height: 44px; }
+}

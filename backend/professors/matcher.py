@@ -390,7 +390,7 @@ def heuristic_professor_extractor(
                     pub_proj = block[:200].replace("\n", " ")
 
                 # Department & Title
-                dept = profile.get("target_field") or "Computer Science"
+                dept = "Unknown"
                 if "department of" in block_lower:
                     dept_m = re.search(r'Department of ([A-Za-z\s]+)', block, re.I)
                     if dept_m:

@@ -26,6 +26,22 @@ def main():
     print("=" * 70)
     print("Starting background services and web server...\n")
 
+    if "--open" in sys.argv:
+        import threading
+        import time
+        from urllib.request import urlopen
+
+        def open_dashboard():
+            for _ in range(60):
+                try:
+                    with urlopen(url, timeout=2):
+                        webbrowser.open(url)
+                    return
+                except OSError:
+                    time.sleep(0.5)
+
+        threading.Thread(target=open_dashboard, daemon=True).start()
+
     # Launch uvicorn server
     uvicorn.run(
         "backend.main:app",

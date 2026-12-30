@@ -251,7 +251,8 @@ def test_extract_claims_evidence_dict():
 
 # --- 6. End-to-End Heuristic Extractor Tests ---
 
-def test_heuristic_extractor_full_award():
+def test_heuristic_extractor_full_award(monkeypatch):
+    monkeypatch.setattr("backend.funding.extractor.CURRENT_REFERENCE_DATE", date(2026, 9, 29))
     text = """
     The Dean's Doctoral Fellowship provides a 100% full tuition waiver and a $36,000 annual stipend for 4 years.
     Open to international applicants applying for Ph.D. in Computer Science with a minimum 3.5 GPA.
@@ -297,7 +298,8 @@ def test_heuristic_extractor_expired_partial_award():
     assert item["deadline_date"] == "2026-01-15"
     assert item["eligibility_status"] == "Appears eligible"
 
-def test_heuristic_extractor_conditional_assistantship():
+def test_heuristic_extractor_conditional_assistantship(monkeypatch):
+    monkeypatch.setattr("backend.funding.extractor.CURRENT_REFERENCE_DATE", date(2026, 9, 29))
     text = """
     Graduate Research Assistantships (GRA) cover full tuition plus $2,400 monthly stipend.
     Requires 20 hours/week research duties in faculty laboratory, conditional on grant funding.

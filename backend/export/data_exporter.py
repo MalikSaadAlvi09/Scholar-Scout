@@ -406,7 +406,7 @@ def export_gathering_pipeline_excel(job_id: Optional[int] = None) -> bytes:
     scholarship_headers = [
         "University", "Country", "Scholarship Name", "Degree Level",
         "Funding Coverage", "Eligibility Criteria", "Deadline",
-        "Official Website URL", "Scholarship Office / Contact", "Source URL"
+        "Official Website URL", "Scholarship Office / Contact", "Source URL", "Amount", "Application Route", "Stipend", "Currency", "Frequency"
     ]
     ws_scholarships.append(scholarship_headers)
 
@@ -426,12 +426,15 @@ def export_gathering_pipeline_excel(job_id: Optional[int] = None) -> bytes:
             sanitize_csv_cell(item.get("country") or "Unknown"),
             sanitize_csv_cell(item.get("title") or "Graduate Funding / Scholarship"),
             sanitize_csv_cell(item.get("degree_level") or "Graduate"),
-            sanitize_csv_cell(item.get("tuition_coverage") or item.get("funding_category") or "Full / Partial Coverage"),
-            sanitize_csv_cell(item.get("eligibility") or item.get("academic_requirements") or "Open to qualified graduate applicants"),
+            sanitize_csv_cell(item.get("tuition_coverage") or item.get("funding_category") or "Unknown"),
+            sanitize_csv_cell(item.get("eligibility") or item.get("academic_requirements") or "Unknown"),
             sanitize_csv_cell(item.get("deadline") or item.get("deadline_date") or "See official link"),
             sanitize_csv_cell(item.get("official_url") or item.get("source_url") or ""),
-            sanitize_csv_cell(item.get("contact_instructions") or item.get("department") or "University Admissions / Financial Aid Office"),
-            sanitize_csv_cell(item.get("source_url") or "")
+            sanitize_csv_cell(item.get("contact_instructions") or item.get("department") or "Unknown"),
+            sanitize_csv_cell(item.get("source_url") or ""),
+            *[sanitize_csv_cell(item.get(k) or "") for k in (
+                "amount", "application_route", "stipend_amount", "stipend_currency", "stipend_frequency"
+            )]
         ]
         ws_scholarships.append(row_data)
 
@@ -464,7 +467,7 @@ def export_gathering_pipeline_excel(job_id: Optional[int] = None) -> bytes:
     prof_headers = [
         "Professor Name", "University", "Department", "Academic Title",
         "Research Interests & Focus", "Relevance Score (0-100)",
-        "Publicly Listed Email", "Phone / Office Contact",
+        "Publicly Listed Email", "Lab / Group",
         "Official Profile URL", "Source URL"
     ]
     ws_professors.append(prof_headers)
@@ -540,7 +543,8 @@ def export_gathering_pipeline_csv(job_id: Optional[int] = None) -> str:
 
     headers = [
         "Record Type", "University", "Country", "Item Title / Name", "Department / Field",
-        "Degree Level", "Funding / Relevance Score", "Official URL", "Email / Contact", "Source URL"
+        "Degree Level", "Funding / Relevance Score", "Official URL", "Email / Contact", "Source URL",
+        "Amount", "Application Route", "Stipend", "Currency", "Frequency", "Eligibility", "Deadline", "Research Interests"
     ]
     writer.writerow([sanitize_csv_cell(h) for h in headers])
 
@@ -557,7 +561,11 @@ def export_gathering_pipeline_csv(job_id: Optional[int] = None) -> str:
             s.get("tuition_coverage") or s.get("funding_category", ""),
             s.get("official_url", ""),
             s.get("contact_instructions", ""),
-            s.get("source_url", "")
+            s.get("source_url", ""),
+            s.get("amount"), s.get("application_route"),
+            s.get("stipend_amount"), s.get("stipend_currency"), s.get("stipend_frequency"),
+            s.get("eligibility") or s.get("academic_requirements"),
+            s.get("deadline") or s.get("deadline_date"), ""
         ]
         writer.writerow([sanitize_csv_cell(cell) for cell in row])
 
@@ -573,12 +581,12 @@ def export_gathering_pipeline_csv(job_id: Optional[int] = None) -> str:
             p.get("university", ""),
             "Unknown",
             p.get("name", ""),
-            p.get("department", "") + (" - " + p.get("research_interests", "") if p.get("research_interests") else ""),
+            p.get("department", ""),
             "Faculty / PI",
             f"Score: {p.get('match_score', 0)}/100",
             p.get("official_profile_url", ""),
             email_val,
-            p.get("source_url", "")
+            p.get("source_url", ""), "", "", "", "", "", "", "", p.get("research_interests")
         ]
         writer.writerow([sanitize_csv_cell(cell) for cell in row])
 
